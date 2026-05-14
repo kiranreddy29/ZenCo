@@ -27,19 +27,22 @@ exports.sendOTP = async (req, res) => {
         })
       }
   
-      var otp = otpGenerator.generate(6, {
+      let otp = otpGenerator.generate(6, {
         upperCaseAlphabets: false,
         lowerCaseAlphabets: false,
         specialChars: false,
       })
-      const result = await OTP.findOne({ otp: otp })
+      let result = await OTP.findOne({ otp: otp })
       console.log("Result is Generate OTP Func")
       console.log("OTP", otp)
       console.log("Result", result)
       while (result) {
         otp = otpGenerator.generate(6, {
           upperCaseAlphabets: false,
+          lowerCaseAlphabets: false,
+          specialChars: false,
         })
+        result = await OTP.findOne({ otp: otp })
       }
       const otpPayload = { email, otp }
       const otpBody = await OTP.create(otpPayload)
@@ -56,7 +59,7 @@ exports.sendOTP = async (req, res) => {
 }
 
 //Signup
-exports.signup = async (req , res) => {
+exports.signup = async (req , res, next) => {
 
     try{
 
@@ -137,8 +140,10 @@ exports.signup = async (req , res) => {
 
 
    //create the user
-   let approved= ""
-   approved === "Instructor" ? (approved = false) : (approved = true);
+   let approved = true;
+   if(accountType === "Instructor") {
+     approved = false;
+   }
 
    const profileDetails = await Profile.create({
        gender : null,
@@ -170,17 +175,12 @@ exports.signup = async (req , res) => {
    });
 
     }catch(error){
-
-        console.log(error);
-        return res.status(500).json({
-            success : false,
-            message : "User cannot be registerd, Please try again",
-        });
+        next(error);
     }
 }
 
 //Login 
-exports.login = async (req , res) => {
+exports.login = async (req , res, next) => {
 
     try{
         //Step1 - Fetch the data
@@ -252,17 +252,12 @@ exports.login = async (req , res) => {
             })
         }
     }catch(error){
-        //If at any step there is an error;
-        console.log(error);
-        return res.status(500).json({
-            success : false,
-            message : "Login Failure Please try again",
-        })
+        next(error);
     }
 };
 
 //ChangePassword : TODO - Homework Changepassword
-exports.changePassword = async (req , res) => {
+exports.changePassword = async (req , res, next) => {
  try{
 
   // Get user data from req.user
@@ -319,13 +314,6 @@ exports.changePassword = async (req , res) => {
       .json({ success: true, message: "Password updated successfully" })
 
     }catch(error){
-    
-        console.error("Error occured while updating password: " , error);
-    
-        return res.status(500).json({
-            success : false,
-            message : "Error occured while updating the password",
-            error : error.message,
-        })
+        next(error);
     }      
 }
