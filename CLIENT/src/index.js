@@ -7,6 +7,7 @@ import rootReducer from "./reducer"
 import { configureStore } from "@reduxjs/toolkit";
 import "./index.css"
 import {Toaster} from "react-hot-toast"
+import ErrorBoundary from "./components/Common/ErrorBoundary";
 
 const store = configureStore({
   reducer:rootReducer,
@@ -15,11 +16,13 @@ const store = configureStore({
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
   <React.StrictMode>
-  <Provider store = {store}>
-  <BrowserRouter>
-    <App />
-    <Toaster/>
-  </BrowserRouter>
-  </Provider>
+    <ErrorBoundary>
+      <Provider store={store}>
+        <BrowserRouter>
+          <App />
+          <Toaster />
+        </BrowserRouter>
+      </Provider>
+    </ErrorBoundary>
   </React.StrictMode>
 );

@@ -38,7 +38,7 @@ exports.resetPasswordToken = async (req , res) => {
             { email: email },
             {
               token: token,
-              resetPasswordExpires: Date.now() + 360000000,
+              resetPasswordExpires: Date.now() + 5 * 60 * 1000, // 5 minutes
             },
             { new: true }
           )

@@ -2,13 +2,13 @@ const { instance } = require('../config/razorpay');
 const Course = require('../models/Course');
 const crypto = require('crypto');
 const User = require('../models/User');
+const mongoose = require('mongoose');
 const mailSender = require('../utils/mailSender');
 const { courseEnrollmentEmail } = require('../mail/templates/courseEnrollmentEmail');
 const { paymentSuccessEmail } = require('../mail/templates/paymentSuccessEmail');
 const CourseProgress = require('../models/CourseProgress');
-const mongoose = require('mongoose');
 
-exports.capturePayment = async (req, res) => {
+exports.capturePayment = async (req, res, next) => {
   const { courses } = req.body;
   console.log('Received request for capturePayment:', req.body);
   const userId = req.user.id;
@@ -41,6 +41,10 @@ exports.capturePayment = async (req, res) => {
       amount: total_amount * 100,
       currency: 'INR',
       receipt: `receipt_${Math.random().toString(36).substring(7)}`,
+      notes: {
+        userId,
+        courses: JSON.stringify(courses),
+      }
     };
 
     console.log('Creating payment order with options:', options);
@@ -52,12 +56,11 @@ exports.capturePayment = async (req, res) => {
       data: paymentResponse,
     });
   } catch (error) {
-    console.error('Error in capturePayment:', error);
-    res.status(500).json({ success: false, message: 'Unexpected error occurred.', error: error.message });
+    next(error);
   }
 };
 
-exports.verifySignature = async (req, res) => {
+exports.verifySignature = async (req, res, next) => {
   const { razorpay_order_id, razorpay_payment_id, razorpay_signature, courses } = req.body;
   console.log('Received request for verifySignature:', req.body);
 
@@ -87,11 +90,10 @@ exports.verifySignature = async (req, res) => {
   if (expectedSignature === razorpay_signature) {
     try {
       console.log('Signature verified, enrolling students...');
-      await enrollStudents(courses, userId, res);
+      await enrollStudents(courses, userId);
       return res.status(200).json({ success: true, message: 'Payment Verified' });
     } catch (error) {
-      console.error('Error in verifySignature:', error);
-      return res.status(500).json({ success: false, message: 'Enrollment Failed', error: error.message });
+      next(error);
     }
   } else {
     console.log('Signature mismatch');
@@ -99,7 +101,7 @@ exports.verifySignature = async (req, res) => {
   }
 };
 
-exports.sendPaymentSuccessEmail = async (req, res) => {
+exports.sendPaymentSuccessEmail = async (req, res, next) => {
   const { orderId, paymentId, amount } = req.body;
   console.log('Received request for sendPaymentSuccessEmail:', req.body);
   const userId = req.user.id;
@@ -125,16 +127,49 @@ exports.sendPaymentSuccessEmail = async (req, res) => {
     console.log('Payment success email sent to:', enrolledStudent.email);
     res.json({ success: true, message: 'Payment success email sent' });
   } catch (error) {
-    console.error('Error in sendPaymentSuccessEmail:', error);
-    return res.status(500).json({ success: false, message: 'Could not send email', error: error.message });
+    next(error);
   }
 };
 
-const enrollStudents = async (courses, userId, res) => {
-  if (!courses || !userId) {
-    console.log('Missing courses or userId');
-    return res.status(400).json({ success: false, message: 'Please Provide Course ID and User ID' });
+exports.handleWebhook = async (req, res) => {
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  const signature = req.headers['x-razorpay-signature'];
+
+  const shasum = crypto.createHmac('sha256', webhookSecret);
+  shasum.update(JSON.stringify(req.body));
+  const digest = shasum.digest('hex');
+
+  if (signature === digest) {
+    console.log('Webhook signature verified');
+    const event = req.body.event;
+
+    if (event === 'payment.captured') {
+      const { notes } = req.body.payload.payment.entity;
+      const courses = JSON.parse(notes.courses);
+      const userId = notes.userId;
+
+      try {
+        await enrollStudents(courses, userId);
+        console.log('Webhook Enrollment Successful');
+      } catch (error) {
+        console.error('Webhook enrollment failed:', error);
+        return res.status(500).json({ success: false, message: 'Internal Server Error' });
+      }
+    }
+    return res.status(200).send('OK');
+  } else {
+    console.log('Webhook signature mismatch');
+    return res.status(400).send('Invalid signature');
   }
+};
+
+const enrollStudents = async (courses, userId) => {
+  if (!courses || !userId) {
+    throw new Error('Please Provide Course ID and User ID');
+  }
+
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
   try {
     for (const courseId of courses) {
@@ -142,20 +177,19 @@ const enrollStudents = async (courses, userId, res) => {
       const enrolledCourse = await Course.findOneAndUpdate(
         { _id: courseId },
         { $push: { studentsEnrolled: userId } },
-        { new: true }
+        { new: true, session }
       );
 
       if (!enrolledCourse) {
-        console.log('Course not found:', courseId);
-        return res.status(404).json({ success: false, error: 'Course not found' });
+        throw new Error('Course not found: ' + courseId);
       }
 
       console.log('Creating course progress for user:', userId);
-      const courseProgress = await CourseProgress.create({
+      const courseProgress = await CourseProgress.create([{
         courseID: courseId,
         userId: userId,
         completedVideos: [],
-      });
+      }], { session });
 
       console.log('Updating user with enrolled course and progress:', userId);
       const enrolledStudent = await User.findByIdAndUpdate(
@@ -163,11 +197,15 @@ const enrollStudents = async (courses, userId, res) => {
         {
           $push: {
             courses: courseId,
-            courseProgress: courseProgress._id,
+            courseProgress: courseProgress[0]._id,
           },
         },
-        { new: true }
+        { new: true, session }
       );
+
+      if (!enrolledStudent) {
+        throw new Error('User not found: ' + userId);
+      }
 
       console.log('Sending enrollment email to:', enrolledStudent.email);
       await mailSender(
@@ -178,13 +216,15 @@ const enrollStudents = async (courses, userId, res) => {
           `${enrolledStudent.firstName} ${enrolledStudent.lastName}`
         )
       );
-
-      console.log('Enrolled student:', enrolledStudent);
     }
+
+    await session.commitTransaction();
+    session.endSession();
     console.log('Students enrolled successfully');
-    res.json({ success: true, message: 'Students enrolled successfully' });
   } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
     console.error('Error in enrollStudents:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    throw error;
   }
 };

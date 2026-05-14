@@ -163,11 +163,22 @@ export default function SubSectionModal({
             )}
           </div>
           {!view && (
-            <div className="flex justify-end">
-              <IconBtn
-                disabled={loading}
-                text={loading ? "Loading.." : edit ? "Save Changes" : "Save"}
-              />
+            <div className="flex flex-col gap-y-4">
+              {loading && uploadProgress > 0 && (
+                <div className="w-full bg-richblack-700 rounded-full h-2.5">
+                  <div
+                    className="bg-yellow-50 h-2.5 rounded-full"
+                    style={{ width: `${uploadProgress}%` }}
+                  ></div>
+                  <p className="text-xs text-richblack-300 mt-1">Uploading: {uploadProgress}%</p>
+                </div>
+              )}
+              <div className="flex justify-end">
+                <IconBtn
+                  disabled={loading}
+                  text={loading ? "Loading.." : edit ? "Save Changes" : "Save"}
+                />
+              </div>
             </div>
           )}
         </form>

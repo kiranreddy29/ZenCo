@@ -16,6 +16,7 @@ const {cloudinaryConnect} = require("./config/cloudinary");
 const fileUpload = require("express-fileupload");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
+const errorMiddleware = require("./middlewares/error");
 
 const PORT = process.env.PORT || 4000;
 
@@ -46,6 +47,8 @@ app.use("/api/v1/course" , courseRoutes);
 app.use("/api/v1/payment" , paymentRoutes);
 app.use("/api/v1/reach", contactUsRoute);
 
+// Middleware for Errors
+app.use(errorMiddleware);
 
 //default request
 app.get("/" , (req , res) => {

@@ -8,6 +8,7 @@ const coursesSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     required: true,
     ref: "user",
+    index: true,
   },
   whatYouWillLearn: {
     type: String,
@@ -38,6 +39,7 @@ const coursesSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     // required: true,
     ref: "Category",
+    index: true,
   },
   studentsEnrolled: [
     {
