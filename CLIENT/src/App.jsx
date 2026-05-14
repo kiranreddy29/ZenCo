@@ -5,6 +5,13 @@ import { useDispatch, useSelector } from "react-redux"
 import { Route, Routes, useNavigate } from "react-router-dom"
 import "./App.css"
 
+//Components
+import Navbar from './components/Common/Navbar'
+import OpenRoute from "./components/core/Auth/OpenRoute"
+import PrivateRoute from './components/core/Auth/PrivateRoute'
+import { getUserDetails } from "./services/operations/profileAPI"
+import { ACCOUNT_TYPE } from "./utils/constants"
+
 //Pages (Lazy Loaded)
 const Home = lazy(() => import("./pages/Home"))
 const Login = lazy(() => import("./pages/Login"))
@@ -19,13 +26,6 @@ const About = lazy(() => import('./pages/About'))
 const Contact = lazy(() => import('./pages/Contact'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Error = lazy(() => import('./pages/Error'))
-
-//Components
-import Navbar from './components/Common/Navbar'
-import OpenRoute from "./components/core/Auth/OpenRoute"
-import PrivateRoute from './components/core/Auth/PrivateRoute'
-import { getUserDetails } from "./services/operations/profileAPI"
-import { ACCOUNT_TYPE } from "./utils/constants"
 
 // Dashboard Components (Lazy Loaded)
 const MyProfile = lazy(() => import('./components/core/Dashboard/MyProfile'))
